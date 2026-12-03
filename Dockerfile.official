@@ -24,6 +24,7 @@ RUN apk add --no-cache \
         linux-headers \
         pcre2-dev \
         zlib-dev \
+        openssl-dev \
         libxslt-dev \
         gd-dev \
         geoip-dev \
