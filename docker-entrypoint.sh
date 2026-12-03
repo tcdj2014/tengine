@@ -8,7 +8,6 @@ MODULE=/usr/lib/tengine/modules/ngx_http_headers_more_filter_module.so
 MODULE_LINE="load_module $MODULE;"
 MODULE_RE='^[[:space:]]*load_module[[:space:]].*ngx_http_headers_more_filter_module\.so'
 USER_RE='^[[:space:]]*user[[:space:]]'
-HASH_RE='variables_hash_max_size'
 
 fix_conf() {
     conf="$1"
@@ -28,8 +27,20 @@ fix_conf() {
         cat "$conf"
     } > "$tmp"
 
-    # 2) 官方二进制变量较多，补 variables_hash_max_size（http 上下文）
-    if ! grep -q "$HASH_RE" "$tmp"; then
+    # 2) variables_hash_max_size：缺失则补，存在但小于 2048 则提高
+    if grep -Eq '^[[:space:]]*variables_hash_max_size[[:space:]]+' "$tmp"; then
+        awk '$1 == "variables_hash_max_size" {
+                 v = $2;
+                 sub(/;.*/, "", v);
+                 sub(/\r/, "", v);
+                 if ((v + 0) < 2048) {
+                     print "    variables_hash_max_size 2048;";
+                     next;
+                 }
+             }
+             { print }' "$tmp" > "$tmp.2"
+        mv "$tmp.2" "$tmp"
+    else
         awk '!done && ($1 == "http" || $1 == "http{") {
                  print;
                  print "    variables_hash_max_size 2048;";
@@ -38,6 +49,10 @@ fix_conf() {
              }
              { print }' "$tmp" > "$tmp.2"
         mv "$tmp.2" "$tmp"
+    fi
+
+    if ! grep -Eq '^[[:space:]]*variables_hash_max_size[[:space:]]+' "$tmp"; then
+        echo "entrypoint: 未找到 http 块，无法补 variables_hash_max_size: $conf" >&2
     fi
 
     # 4) 有变化才写回；只读配置给出明确提示

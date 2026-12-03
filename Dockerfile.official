@@ -166,6 +166,10 @@ RUN set -eux; \
     sed -i '/variables_hash_max_size/d' /etc/nginx/nginx.conf; \
     /usr/local/bin/docker-entrypoint.sh nginx -t; \
     grep -q 'variables_hash_max_size 2048' /etc/nginx/nginx.conf; \
+    printf 'events {}\nhttp {\n    variables_hash_max_size 1024;\n}\n' > /tmp/hash-test.conf; \
+    /usr/local/bin/docker-entrypoint.sh nginx -t -c /tmp/hash-test.conf -p /etc/tengine -e /tmp/hash-test-error.log; \
+    grep -q 'variables_hash_max_size 2048' /tmp/hash-test.conf; \
+    rm -f /tmp/hash-test.conf /tmp/hash-test-error.log; \
     cp /tmp/nginx.conf.good /etc/nginx/nginx.conf; \
     rm -f /tmp/base-nginx.conf /tmp/nginx.conf.good; \
     rm -f /tmp/nginx.pid /var/run/nginx.pid /run/nginx.pid /run/tengine.pid; \
