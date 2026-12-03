@@ -140,6 +140,8 @@ docker build -f Dockerfile.official \
 
 因此业务镜像把配置覆盖成原始 `base-nginx.conf` 时也能正常启动。若配置是只读挂载，脚本无法修改，需要在配置中手工加入上述两行；若业务镜像自定义了 `ENTRYPOINT`，则不会经过该保护，同样需要手工加载模块。
 
+官方镜像的 Lua 运行时（`resty.core`、`cjson`）已软链到 LuaJIT 默认搜索路径，业务配置即使没有写 `lua_package_path` / `lua_package_cpath` 也能直接 `require`。
+
 需要配置仓库 Variables / Secrets：
 
 | 名称 | 类型 | 说明 |

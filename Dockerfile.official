@@ -80,7 +80,9 @@ RUN set -eux; \
     adduser -u 82 -D -S -G www-data www-data; \
     ln -sf /usr/sbin/tengine /usr/sbin/nginx; \
     ln -sf /usr/bin/envsubst /usr/local/bin/envsubst; \
-    mkdir -p /etc/nginx/conf.d /var/cache/nginx /var/log/nginx /var/cache/tengine /usr/lib/nginx /usr/share/nginx; \
+    mkdir -p /etc/nginx/conf.d /var/cache/nginx /var/log/nginx /var/cache/tengine /usr/lib/nginx /usr/share/nginx /usr/local/share/lua/5.1 /usr/local/lib/lua/5.1; \
+    for f in /usr/share/tengine/lualib/*; do if [ -e "$f" ]; then ln -sf "$f" /usr/local/share/lua/5.1/; fi; done; \
+    for f in /usr/lib/tengine/lualib/*; do if [ -e "$f" ]; then ln -sf "$f" /usr/local/lib/lua/5.1/; fi; done; \
     ln -sf /usr/lib/tengine/modules /usr/lib/nginx/modules; \
     ln -sf /usr/lib/tengine/modules /etc/nginx/modules; \
     ln -sf /usr/share/tengine/html /usr/share/nginx/html; \
@@ -135,7 +137,10 @@ RUN set -eux; \
         'http {}' \
         'stream {}' > /tmp/modules-test.conf; \
     nginx -t -c /tmp/modules-test.conf -p /etc/tengine -e /tmp/modules-test-error.log; \
-    rm -f /tmp/modules-test.conf /tmp/modules-test-error.log
+    rm -f /tmp/modules-test.conf /tmp/modules-test-error.log; \
+    printf 'events {}\nhttp { init_by_lua_block { require "resty.core"; require "cjson" } }\n' > /tmp/lua-test.conf; \
+    nginx -t -c /tmp/lua-test.conf -p /etc/tengine -e /tmp/lua-test-error.log; \
+    rm -f /tmp/lua-test.conf /tmp/lua-test-error.log
 
 # 启动保护：业务镜像可能用原始 base-nginx.conf 覆盖配置，自动补 load_module / user
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
