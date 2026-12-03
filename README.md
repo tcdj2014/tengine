@@ -133,6 +133,13 @@ docker build -f Dockerfile.official \
 
 官方配置路径仍可用：`/etc/tengine/tengine.conf` 软链到兼容版 `/etc/nginx/nginx.conf`。
 
+镜像带有启动保护：容器启动时会检查实际使用的配置（包括 `-c` 指定的），缺少以下内容时自动补到文件开头：
+
+- `load_module /usr/lib/tengine/modules/ngx_http_headers_more_filter_module.so;`
+- `user nginx;`
+
+因此业务镜像把配置覆盖成原始 `base-nginx.conf` 时也能正常启动。若配置是只读挂载，脚本无法修改，需要在配置中手工加入上述两行；若业务镜像自定义了 `ENTRYPOINT`，则不会经过该保护，同样需要手工加载模块。
+
 需要配置仓库 Variables / Secrets：
 
 | 名称 | 类型 | 说明 |
