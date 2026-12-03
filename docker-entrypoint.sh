@@ -1,6 +1,6 @@
 #!/bin/sh
 # 官方镜像基座：业务镜像/挂载可能用原始 base-nginx.conf 覆盖配置，
-# 导致 headers-more 未加载、pid 路径不可写、variables_hash 过小等问题。
+# 导致 headers-more 未加载、variables_hash 过小等问题。
 # 启动时检查实际使用的配置并修正，然后 exec 原命令。
 set -e
 
@@ -8,8 +8,6 @@ MODULE=/usr/lib/tengine/modules/ngx_http_headers_more_filter_module.so
 MODULE_LINE="load_module $MODULE;"
 MODULE_RE='^[[:space:]]*load_module[[:space:]].*ngx_http_headers_more_filter_module\.so'
 USER_RE='^[[:space:]]*user[[:space:]]'
-PID_RE='^[[:space:]]*pid[[:space:]]'
-OLD_PID_RE='^[[:space:]]*pid[[:space:]]+/(var/)?run/nginx\.pid'
 HASH_RE='variables_hash_max_size'
 
 fix_conf() {
@@ -30,15 +28,7 @@ fix_conf() {
         cat "$conf"
     } > "$tmp"
 
-    # 2) pid 改到 /tmp（旧基础镜像的 /var/run/nginx.pid 在部分运行环境不可写）
-    if grep -Eq "$OLD_PID_RE" "$tmp"; then
-        sed -i -E 's#^([[:space:]]*)pid[[:space:]]+/(var/)?run/nginx\.pid;#\1pid /tmp/nginx.pid;#' "$tmp"
-    elif ! grep -Eq "$PID_RE" "$tmp"; then
-        { echo 'pid /tmp/nginx.pid;'; cat "$tmp"; } > "$tmp.2"
-        mv "$tmp.2" "$tmp"
-    fi
-
-    # 3) 官方二进制变量较多，补 variables_hash_max_size（http 上下文）
+    # 2) 官方二进制变量较多，补 variables_hash_max_size（http 上下文）
     if ! grep -q "$HASH_RE" "$tmp"; then
         awk '!done && ($1 == "http" || $1 == "http{") {
                  print;
@@ -56,7 +46,6 @@ fix_conf() {
             echo "entrypoint: 配置不可写，请在 $conf 中确认包含：" >&2
             echo "  $MODULE_LINE" >&2
             echo "  user nginx;" >&2
-            echo "  pid /tmp/nginx.pid;" >&2
             echo "  variables_hash_max_size 2048;" >&2
             rm -f "$tmp"
             return 1

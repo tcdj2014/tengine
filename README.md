@@ -137,7 +137,6 @@ docker build -f Dockerfile.official \
 
 - 缺少 headers-more 的 `load_module` 时补到文件开头
 - 缺少 `user` 时补 `user nginx;`
-- 旧的 `pid /var/run/nginx.pid;` 改写为 `/tmp/nginx.pid;`（部分运行环境的 `/run` 不可写）
 - 缺少 `variables_hash_max_size` 时在 `http` 块补 `variables_hash_max_size 2048;`（官方二进制变量较多，默认 1024 会告警）
 
 因此业务镜像把配置覆盖成原始 `base-nginx.conf` 时也能正常启动。若配置是只读挂载，脚本无法修改，需要在配置中手工加入上述两行；若业务镜像自定义了 `ENTRYPOINT`，则不会经过该保护，同样需要手工加载模块。
@@ -145,6 +144,8 @@ docker build -f Dockerfile.official \
 官方镜像的 Lua 运行时（`resty.core`、`cjson`）已软链到 LuaJIT 默认搜索路径，业务配置即使没有写 `lua_package_path` / `lua_package_cpath` 也能直接 `require`。
 
 部分运行环境会在 seccomp 层拦截 `pwrite64`，表现为 `pwrite() ".../nginx.pid" failed (1: Operation not permitted)`。镜像内置了 pwrite shim，启动 `nginx`/`tengine` 时通过 `LD_PRELOAD` 把 `pwrite`/`pwritev` 改为 `lseek`+`write`。更推荐同时在容器安全策略中允许 `pwrite64`；若业务镜像自定义了 `ENTRYPOINT`，需要自行设置 `LD_PRELOAD=/usr/local/lib/libpwrite_shim.so` 或放开该 syscall。
+
+`base-nginx.conf` 不再覆盖 `pid`：源码编译镜像使用编译默认的 `/var/run/nginx.pid`，官方镜像使用原始默认的 `/run/tengine.pid`。
 
 需要配置仓库 Variables / Secrets：
 
