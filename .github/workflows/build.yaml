@@ -20,6 +20,8 @@ jobs:
 
     build:
         name: Build
+        # 带 -alpine 的 tag 由「Tengine (official base)」workflow 处理
+        if: ${{ github.ref_type != 'tag' || !contains(github.ref_name, '-alpine') }}
         runs-on: ubuntu-latest
         steps:
             -   name: Before freeing up disk space

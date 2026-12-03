@@ -2,6 +2,7 @@
 
 基于 `alpine` 从源码编译 [alibaba/tengine](https://github.com/alibaba/tengine)，产出基础镜像 `tengine:latest`（版本标签 `tengine:<tag>`），
 供业务镜像 `FROM` 二次封装（静态资源、反代配置等）。
+另提供基于官方 `ghcr.io/alibaba/tengine` 镜像的兼容构建，见[基于官方镜像构建](#基于官方镜像构建可选)。
 
 已编译模块（见 `Dockerfile` 中的 `CONFIG`）：
 
@@ -41,11 +42,13 @@ CI 中：
 | 文件 | 说明 |
 | --- | --- |
 | `Dockerfile` | 镜像定义：基础镜像、COPY 配置、端口、启动命令 |
+| `Dockerfile.official` | 基于官方 `ghcr.io/alibaba/tengine` 镜像的兼容版定义（手动构建） |
 | `install.sh` | 编译安装脚本：configure 参数、debug/正式两遍编译、清理构建依赖（由 Dockerfile 的 RUN 调用） |
 | `base-nginx.conf` | 主配置，构建时 COPY 到 `/etc/nginx/nginx.conf` |
 | `base-proxy.conf` | 反代公共配置，COPY 到 `/etc/nginx/conf.d/` |
 | `build.sh` | 本地构建 |
-| `.github/workflows/build.yaml` | CI：amd64 构建并推送到阿里云 |
+| `.github/workflows/build.yaml` | CI：源码编译，amd64 构建并推送到阿里云 |
+| `.github/workflows/build-official.yaml` | CI：基于官方镜像手动构建并推送到阿里云 |
 
 ## 本地构建
 
@@ -96,6 +99,39 @@ git push -f origin 3.2.0-rc6
 
 - 只有 tag 与上游最新正式 release 一致时才覆盖 `tengine:latest`，rc 等其余 tag 不会；业务侧引用建议固定版本号（如 `tengine:3.2.0`）
 - 强制覆盖 tag 会改写远端 tag，其他人已经拉取的旧 tag 需要手动更新
+
+## 基于官方镜像构建（可选）
+
+官方已发布 `ghcr.io/alibaba/tengine:<tag>`，可基于它构建兼容版基础镜像，省去从源码编译。
+
+- 推 tag：tag 名与官方镜像 tag 一致，如 `3.2.0-alpine`；源码 workflow 会跳过带 `-alpine` 的 tag
+- 手动触发：Actions → **Tengine (official base)** → Run workflow，输入官方镜像 tag（默认 `3.2.0-alpine`，仅支持 `-alpine` 变体）
+- 产出 `tengine:<官方tag>`（如 `tengine:3.2.0-alpine`），不覆盖 `tengine:latest`
+
+```shell
+git tag -a 3.2.0-alpine -m "tengine official base 3.2.0-alpine"
+git push origin 3.2.0-alpine
+```
+
+本地等价构建：
+
+```shell
+docker build -f Dockerfile.official \
+  --build-arg TENGINE_IMAGE=ghcr.io/alibaba/tengine:3.2.0-alpine \
+  --build-arg TENGINE_VERSION=3.2.0 \
+  -t tengine:3.2.0-alpine .
+```
+
+兼容性：
+
+| 项 | 说明 |
+| --- | --- |
+| 保留 | `nginx` 命令（软链到 `tengine`）、`/etc/nginx` 配置路径、`nginx:nginx` 运行用户、stdout/stderr 日志、`envsubst`、`curl`、`headers-more 0.42`（动态编译并默认加载）、xslt / image_filter / geoip / stream_geoip 动态模块（按需 `load_module`） |
+| 官方能力 | HTTP/3（xquic）、Tongsuo/NTLS、Lua 已内置，但兼容版配置未启用，需要时自行配置 |
+| 不提供 | `nginx-debug` |
+| 与源码版差异 | 默认配置替换为兼容版 `base-nginx.conf`，`SIGTERM` 停止，仅 amd64 |
+
+官方配置路径仍可用：`/etc/tengine/tengine.conf` 软链到兼容版 `/etc/nginx/nginx.conf`。
 
 需要配置仓库 Variables / Secrets：
 

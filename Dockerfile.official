@@ -1,0 +1,133 @@
+## Dockerfile.official
+# 基于官方 ghcr.io/alibaba/tengine 镜像的兼容基础镜像。
+#
+# 官方镜像布局：/usr/sbin/tengine、/etc/tengine、用户 tengine；
+# 本镜像适配成现有自编译镜像的用法：nginx 命令、/etc/nginx、nginx 用户，
+# 业务镜像只改 FROM 即可。
+#
+# 构建参数：
+#   TENGINE_IMAGE    官方镜像（含 tag），默认 ghcr.io/alibaba/tengine:3.2.0-alpine
+#   TENGINE_VERSION  源码版本，必须与官方 tag 对应，用于编译附加动态模块
+
+ARG TENGINE_IMAGE=ghcr.io/alibaba/tengine:3.2.0-alpine
+ARG TENGINE_VERSION=3.2.0
+
+# 官方镜像未内置 headers-more / xslt / image_filter / geoip / stream_geoip。
+# 用同一版本源码 + --with-compat 编译动态模块，签名与官方二进制一致。
+FROM alpine:3.24 AS headers-more
+
+ARG TENGINE_VERSION
+ARG HEADERS_MORE_VERSION=0.42
+
+RUN apk add --no-cache \
+        build-base \
+        linux-headers \
+        pcre2-dev \
+        zlib-dev \
+        libxslt-dev \
+        gd-dev \
+        geoip-dev \
+        curl \
+        ca-certificates
+
+WORKDIR /usr/src
+
+RUN set -eux; \
+    curl -fsSL "https://github.com/alibaba/tengine/archive/${TENGINE_VERSION}.tar.gz" -o tengine.tar.gz; \
+    tar -xzf tengine.tar.gz; \
+    curl -fsSL "https://github.com/openresty/headers-more-nginx-module/archive/v${HEADERS_MORE_VERSION}.tar.gz" -o more.tar.gz; \
+    tar -zxC "tengine-${TENGINE_VERSION}/modules" -f more.tar.gz; \
+    cd "tengine-${TENGINE_VERSION}"; \
+    ./configure \
+        --with-compat \
+        --with-http_xslt_module=dynamic \
+        --with-http_image_filter_module=dynamic \
+        --with-http_geoip_module=dynamic \
+        --with-stream \
+        --with-stream_geoip_module=dynamic \
+        --add-dynamic-module="modules/headers-more-nginx-module-${HEADERS_MORE_VERSION}" \
+        --with-cc-opt=-Wno-error=unterminated-string-initialization; \
+    make -j"$(getconf _NPROCESSORS_ONLN)" modules; \
+    strip objs/*.so; \
+    cp objs/*.so /usr/src/; \
+    cp conf/mime.types /usr/src/mime.types; \
+    rm -rf /var/cache/apk/*
+
+FROM ${TENGINE_IMAGE}
+
+ARG TENGINE_VERSION=3.2.0
+
+ENV TENGINE_VERSION="${TENGINE_VERSION}" \
+    TENGINE_BASEDIR="/etc/nginx/conf.d/"
+
+# 官方镜像只带 pcre2/zlib/libstdc++/ca-certificates/tzdata：
+# 补 curl（业务常用）、envsubst（配置模板渲染）及动态模块的运行库
+RUN apk add --no-cache \
+        curl \
+        ca-certificates \
+        tzdata \
+        gettext \
+        libxslt \
+        libxml2 \
+        libgd \
+        geoip
+
+# 兼容现有基础镜像：nginx 命令、nginx 用户、日志/临时目录、模块路径
+RUN set -eux; \
+    addgroup -S nginx; \
+    adduser -D -S -h /var/cache/nginx -s /sbin/nologin -G nginx nginx; \
+    adduser -u 82 -D -S -G www-data www-data; \
+    ln -sf /usr/sbin/tengine /usr/sbin/nginx; \
+    ln -sf /usr/bin/envsubst /usr/local/bin/envsubst; \
+    mkdir -p /etc/nginx/conf.d /var/cache/nginx /var/log/nginx /var/cache/tengine /usr/lib/nginx /usr/share/nginx; \
+    ln -sf /usr/lib/tengine/modules /usr/lib/nginx/modules; \
+    ln -sf /usr/lib/tengine/modules /etc/nginx/modules; \
+    ln -sf /usr/share/tengine/html /usr/share/nginx/html; \
+    rm -rf /etc/tengine/conf.d; \
+    ln -sf /etc/nginx/conf.d /etc/tengine/conf.d; \
+    ln -sf /etc/nginx/nginx.conf /etc/tengine/tengine.conf; \
+    chown -R nginx:nginx /var/cache/nginx /var/cache/tengine /var/log/nginx; \
+    ln -sf /dev/stdout /var/log/nginx/access.log; \
+    ln -sf /dev/stderr /var/log/nginx/error.log
+
+COPY --from=headers-more /usr/src/ngx_http_headers_more_filter_module.so \
+     /usr/lib/tengine/modules/ngx_http_headers_more_filter_module.so
+
+# 与源码版一致的四个动态模块：放在模块目录，业务配置按需 load_module
+COPY --from=headers-more /usr/src/ngx_http_xslt_filter_module.so \
+     /usr/lib/tengine/modules/ngx_http_xslt_filter_module.so
+COPY --from=headers-more /usr/src/ngx_http_image_filter_module.so \
+     /usr/lib/tengine/modules/ngx_http_image_filter_module.so
+COPY --from=headers-more /usr/src/ngx_http_geoip_module.so \
+     /usr/lib/tengine/modules/ngx_http_geoip_module.so
+COPY --from=headers-more /usr/src/ngx_stream_geoip_module.so \
+     /usr/lib/tengine/modules/ngx_stream_geoip_module.so
+
+# mime.types 同时放到 conf_prefix（/etc/tengine）与 prefix（/usr/share/tengine），
+# 兼容相对路径与 /etc/nginx 绝对路径两种 include 写法
+COPY --from=headers-more /usr/src/mime.types /usr/share/tengine/mime.types
+RUN set -eux; \
+    cp /usr/share/tengine/mime.types /etc/tengine/mime.types; \
+    ln -sf /etc/tengine/mime.types /etc/nginx/mime.types
+
+# 兼容版主配置：在自编译镜像的 base-nginx.conf 前补 load_module 与 user
+COPY base-nginx.conf /tmp/base-nginx.conf
+RUN set -eux; \
+    { \
+        echo 'load_module /usr/lib/tengine/modules/ngx_http_headers_more_filter_module.so;'; \
+        echo 'user nginx;'; \
+        cat /tmp/base-nginx.conf; \
+    } > /etc/nginx/nginx.conf; \
+    rm -f /tmp/base-nginx.conf; \
+    chmod 644 /etc/nginx/nginx.conf
+
+COPY base-proxy.conf ${TENGINE_BASEDIR}/
+
+EXPOSE 80 443
+
+WORKDIR ${TENGINE_BASEDIR}
+
+# 与现有镜像一致：SIGTERM 触发快速退出
+STOPSIGNAL SIGTERM
+
+CMD ["nginx", "-g", "daemon off;"]
