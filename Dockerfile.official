@@ -6,17 +6,21 @@
 # 业务镜像只改 FROM 即可。
 #
 # 构建参数：
-#   TENGINE_IMAGE    官方镜像（含 tag），默认 ghcr.io/alibaba/tengine:3.2.0-alpine
-#   TENGINE_VERSION  源码版本，必须与官方 tag 对应，用于编译附加动态模块
+#   TENGINE_IMAGE       官方镜像（含 tag），默认 ghcr.io/alibaba/tengine:3.2.0-alpine
+#   TENGINE_VERSION     镜像/版本标签，默认 3.2.0
+#   TENGINE_SOURCE_SHA  用 commit SHA 编译动态模块；为空时按版本 tag 下载
+#                       3.2.0 上游 tag 已撤回，默认固定到官方镜像对应的 commit
 
 ARG TENGINE_IMAGE=ghcr.io/alibaba/tengine:3.2.0-alpine
 ARG TENGINE_VERSION=3.2.0
+ARG TENGINE_SOURCE_SHA=
 
 # 官方镜像未内置 headers-more / xslt / image_filter / geoip / stream_geoip。
 # 用同一版本源码 + --with-compat 编译动态模块，签名与官方二进制一致。
 FROM alpine:3.24 AS headers-more
 
 ARG TENGINE_VERSION
+ARG TENGINE_SOURCE_SHA
 ARG HEADERS_MORE_VERSION=0.42
 
 RUN apk add --no-cache \
@@ -39,11 +43,20 @@ RUN gcc -shared -fPIC -O2 -o /usr/src/libpwrite_shim.so /usr/src/pwrite-shim.c &
     gcc -O2 -o /usr/src/pwrite-test /usr/src/pwrite-test.c
 
 RUN set -eux; \
-    curl -fsSL "https://github.com/alibaba/tengine/archive/${TENGINE_VERSION}.tar.gz" -o tengine.tar.gz; \
-    tar -xzf tengine.tar.gz; \
-    curl -fsSL "https://github.com/openresty/headers-more-nginx-module/archive/v${HEADERS_MORE_VERSION}.tar.gz" -o more.tar.gz; \
-    tar -zxC "tengine-${TENGINE_VERSION}/modules" -f more.tar.gz; \
-    cd "tengine-${TENGINE_VERSION}"; \
+    if [ -n "$TENGINE_SOURCE_SHA" ]; then \
+        src_url="https://codeload.github.com/alibaba/tengine/tar.gz/${TENGINE_SOURCE_SHA}"; \
+    elif [ "$TENGINE_VERSION" = "3.2.0" ]; then \
+        # 3.2.0 tag 已被上游撤回；此 SHA 来自官方 3.2.0-alpine 镜像的 provenance
+        src_url="https://codeload.github.com/alibaba/tengine/tar.gz/9edf882a934db65e7e075b55aa90a0dd927764ea"; \
+    else \
+        src_url="https://codeload.github.com/alibaba/tengine/tar.gz/refs/tags/${TENGINE_VERSION}"; \
+    fi; \
+    curl -fsSL "$src_url" -o tengine.tar.gz; \
+    mkdir -p /usr/src/tengine-src; \
+    tar -xzf tengine.tar.gz -C /usr/src/tengine-src --strip-components=1; \
+    curl -fsSL "https://codeload.github.com/openresty/headers-more-nginx-module/tar.gz/refs/tags/v${HEADERS_MORE_VERSION}" -o more.tar.gz; \
+    tar -zxC /usr/src/tengine-src/modules -f more.tar.gz; \
+    cd /usr/src/tengine-src; \
     ./configure \
         --with-compat \
         --with-http_xslt_module=dynamic \

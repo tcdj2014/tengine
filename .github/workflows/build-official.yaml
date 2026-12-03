@@ -51,9 +51,16 @@ jobs:
 
                     # 3.2.0-alpine / 3.2.0-alpine3.24 -> 3.2.0
                     version="${tag%%-*}"
+                    # 3.2.0 上游 tag 已撤回；固定到官方镜像对应的 commit
+                    source_sha=""
+                    case "$version" in
+                        3.2.0) source_sha="9edf882a934db65e7e075b55aa90a0dd927764ea" ;;
+                    esac
                     echo "IMAGE_TAG=$tag" >> "$GITHUB_ENV"
                     echo "TENGINE_VERSION=$version" >> "$GITHUB_ENV"
-                    printf '官方镜像: ghcr.io/alibaba/tengine:%s\ntengine 源码版本: %s\n' "$tag" "$version"
+                    echo "TENGINE_SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
+                    printf '官方镜像: ghcr.io/alibaba/tengine:%s\ntengine 源码版本: %s (%s)\n' \
+                        "$tag" "$version" "${source_sha:-tag}"
 
             -   name: Verify official image
                 run: |
@@ -75,6 +82,7 @@ jobs:
                     build-args: |
                         TENGINE_IMAGE=ghcr.io/alibaba/tengine:${{ env.IMAGE_TAG }}
                         TENGINE_VERSION=${{ env.TENGINE_VERSION }}
+                        TENGINE_SOURCE_SHA=${{ env.TENGINE_SOURCE_SHA }}
                     platforms: linux/amd64
                     push: true
                     # 阿里云 ACR 不认识 buildx 默认附带的 provenance 证明清单
