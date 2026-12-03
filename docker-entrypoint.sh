@@ -40,7 +40,7 @@ fix_conf() {
 
     # 3) 官方二进制变量较多，补 variables_hash_max_size（http 上下文）
     if ! grep -q "$HASH_RE" "$tmp"; then
-        awk '!done && /^[[:space:]]*http[[:space:]]*{/ {
+        awk '!done && ($1 == "http" || $1 == "http{") {
                  print;
                  print "    variables_hash_max_size 2048;";
                  done=1;
