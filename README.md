@@ -144,6 +144,8 @@ docker build -f Dockerfile.official \
 
 官方镜像的 Lua 运行时（`resty.core`、`cjson`）已软链到 LuaJIT 默认搜索路径，业务配置即使没有写 `lua_package_path` / `lua_package_cpath` 也能直接 `require`。
 
+部分运行环境会在 seccomp 层拦截 `pwrite64`，表现为 `pwrite() ".../nginx.pid" failed (1: Operation not permitted)`。镜像内置了 pwrite shim，启动 `nginx`/`tengine` 时通过 `LD_PRELOAD` 把 `pwrite`/`pwritev` 改为 `lseek`+`write`。更推荐同时在容器安全策略中允许 `pwrite64`；若业务镜像自定义了 `ENTRYPOINT`，需要自行设置 `LD_PRELOAD=/usr/local/lib/libpwrite_shim.so` 或放开该 syscall。
+
 需要配置仓库 Variables / Secrets：
 
 | 名称 | 类型 | 说明 |

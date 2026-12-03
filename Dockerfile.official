@@ -33,6 +33,11 @@ RUN apk add --no-cache \
 
 WORKDIR /usr/src
 
+# pwrite shim：部分运行环境在 seccomp 层拦截 pwrite64，导致 nginx 写 pid 失败
+COPY pwrite-shim.c pwrite-test.c /usr/src/
+RUN gcc -shared -fPIC -O2 -o /usr/src/libpwrite_shim.so /usr/src/pwrite-shim.c && \
+    gcc -O2 -o /usr/src/pwrite-test /usr/src/pwrite-test.c
+
 RUN set -eux; \
     curl -fsSL "https://github.com/alibaba/tengine/archive/${TENGINE_VERSION}.tar.gz" -o tengine.tar.gz; \
     tar -xzf tengine.tar.gz; \
@@ -146,6 +151,12 @@ RUN set -eux; \
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 755 /usr/local/bin/docker-entrypoint.sh && \
     sh -n /usr/local/bin/docker-entrypoint.sh
+
+# pwrite shim：受限环境通过 LD_PRELOAD 把 pwrite/pwritev 改为 lseek+write
+COPY --from=headers-more /usr/src/libpwrite_shim.so /usr/local/lib/libpwrite_shim.so
+COPY --from=headers-more /usr/src/pwrite-test /tmp/pwrite-test
+RUN LD_PRELOAD=/usr/local/lib/libpwrite_shim.so /tmp/pwrite-test && \
+    rm -f /tmp/pwrite-test
 
 # 构建期校验启动保护：把配置换回原始 base-nginx.conf，entrypoint 应自动补
 # load_module / user 后让 nginx -t 通过，再恢复正式配置

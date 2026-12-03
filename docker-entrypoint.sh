@@ -81,4 +81,15 @@ for arg in "$@"; do
     prev="$arg"
 done
 
+# 受限运行环境（seccomp 等）可能拦截 pwrite64，nginx 写 pid 会 EPERM。
+# 仅对 nginx/tengine 进程加载 shim，避免影响业务镜像中的其他二进制。
+case "${1##*/}" in
+    nginx|tengine)
+        if [ -f /usr/local/lib/libpwrite_shim.so ]; then
+            LD_PRELOAD="/usr/local/lib/libpwrite_shim.so${LD_PRELOAD:+:$LD_PRELOAD}"
+            export LD_PRELOAD
+        fi
+        ;;
+esac
+
 exec "$@"
