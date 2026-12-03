@@ -152,9 +152,13 @@ RUN chmod 755 /usr/local/bin/docker-entrypoint.sh && \
 RUN set -eux; \
     cp /etc/nginx/nginx.conf /tmp/nginx.conf.good; \
     cp /tmp/base-nginx.conf /etc/nginx/nginx.conf; \
+    sed -i '/variables_hash_max_size/d' /etc/nginx/nginx.conf; \
     /usr/local/bin/docker-entrypoint.sh nginx -t; \
+    grep -q '^pid /tmp/nginx.pid;' /etc/nginx/nginx.conf; \
+    grep -q 'variables_hash_max_size 2048' /etc/nginx/nginx.conf; \
     cp /tmp/nginx.conf.good /etc/nginx/nginx.conf; \
     rm -f /tmp/base-nginx.conf /tmp/nginx.conf.good; \
+    rm -f /tmp/nginx.pid /var/run/nginx.pid /run/nginx.pid /run/tengine.pid; \
     chmod 644 /etc/nginx/nginx.conf
 
 EXPOSE 80 443

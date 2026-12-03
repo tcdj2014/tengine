@@ -133,10 +133,12 @@ docker build -f Dockerfile.official \
 
 官方配置路径仍可用：`/etc/tengine/tengine.conf` 软链到兼容版 `/etc/nginx/nginx.conf`。
 
-镜像带有启动保护：容器启动时会检查实际使用的配置（包括 `-c` 指定的），缺少以下内容时自动补到文件开头：
+镜像带有启动保护：容器启动时会检查实际使用的配置（包括 `-c` 指定的），并自动修正：
 
-- `load_module /usr/lib/tengine/modules/ngx_http_headers_more_filter_module.so;`
-- `user nginx;`
+- 缺少 headers-more 的 `load_module` 时补到文件开头
+- 缺少 `user` 时补 `user nginx;`
+- 旧的 `pid /var/run/nginx.pid;` 改写为 `/tmp/nginx.pid;`（部分运行环境的 `/run` 不可写）
+- 缺少 `variables_hash_max_size` 时在 `http` 块补 `variables_hash_max_size 2048;`（官方二进制变量较多，默认 1024 会告警）
 
 因此业务镜像把配置覆盖成原始 `base-nginx.conf` 时也能正常启动。若配置是只读挂载，脚本无法修改，需要在配置中手工加入上述两行；若业务镜像自定义了 `ENTRYPOINT`，则不会经过该保护，同样需要手工加载模块。
 
