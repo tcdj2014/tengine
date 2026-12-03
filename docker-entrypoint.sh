@@ -74,16 +74,28 @@ fix_conf /etc/tengine/tengine.conf
 fix_conf /etc/nginx/nginx.conf
 
 # 命令行 -c 指定的配置
+effective_conf=/etc/tengine/tengine.conf
 prev=""
 for arg in "$@"; do
-    if [ "$prev" = "-c" ]; then
+    if [ "$prev" = "-c" ] && [ -n "$arg" ]; then
+        effective_conf="$arg"
         fix_conf "$arg"
     fi
     case "$arg" in
-        -c*) fix_conf "${arg#-c}" ;;
+        -c?*) effective_conf="${arg#-c}"; fix_conf "$effective_conf" ;;
     esac
     prev="$arg"
 done
+
+# 官方镜像的临时目录可能由 tengine 用户创建；按实际运行用户统一属主
+worker_user=nginx
+if [ -f "$effective_conf" ]; then
+    u=$(awk '$1 == "user" { print $2; exit }' "$effective_conf" | tr -d ';')
+    [ -n "$u" ] && worker_user="$u"
+fi
+if [ "$(id -u)" = "0" ]; then
+    chown -R "$worker_user" /var/cache/tengine /var/cache/nginx 2>/dev/null || true
+fi
 
 # 受限运行环境（seccomp 等）可能拦截 pwrite64，nginx 写 pid 会 EPERM。
 # 仅对 nginx/tengine 进程加载 shim，避免影响业务镜像中的其他二进制。

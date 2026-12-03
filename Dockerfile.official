@@ -134,6 +134,7 @@ COPY base-proxy.conf ${TENGINE_BASEDIR}/
 RUN set -eux; \
     nginx -t; \
     printf '%s\n' \
+        'user nginx;' \
         'load_module /usr/lib/tengine/modules/ngx_http_xslt_filter_module.so;' \
         'load_module /usr/lib/tengine/modules/ngx_http_image_filter_module.so;' \
         'load_module /usr/lib/tengine/modules/ngx_http_geoip_module.so;' \
@@ -143,7 +144,7 @@ RUN set -eux; \
         'stream {}' > /tmp/modules-test.conf; \
     nginx -t -c /tmp/modules-test.conf -p /etc/tengine -e /tmp/modules-test-error.log; \
     rm -f /tmp/modules-test.conf /tmp/modules-test-error.log; \
-    printf 'events {}\nhttp { init_by_lua_block { require "resty.core"; require "cjson" } }\n' > /tmp/lua-test.conf; \
+    printf 'user nginx;\nevents {}\nhttp { init_by_lua_block { require "resty.core"; require "cjson" } }\n' > /tmp/lua-test.conf; \
     nginx -t -c /tmp/lua-test.conf -p /etc/tengine -e /tmp/lua-test-error.log; \
     rm -f /tmp/lua-test.conf /tmp/lua-test-error.log
 
@@ -174,6 +175,15 @@ RUN set -eux; \
     rm -f /tmp/base-nginx.conf /tmp/nginx.conf.good; \
     rm -f /tmp/nginx.pid /var/run/nginx.pid /run/nginx.pid /run/tengine.pid; \
     chmod 644 /etc/nginx/nginx.conf
+
+# 临时目录属主统一为 nginx：构建期 nginx -t 可能用官方默认 tengine 用户创建子目录
+RUN set -eux; \
+    for base in /var/cache/tengine /var/cache/nginx; do \
+        mkdir -p "$base/client_temp" "$base/proxy_temp" "$base/fastcgi_temp" "$base/uwsgi_temp" "$base/scgi_temp"; \
+        chown -R nginx:nginx "$base"; \
+        chmod 700 "$base" "$base"/*; \
+    done; \
+    [ "$(stat -c %u /var/cache/tengine/proxy_temp)" = "$(id -u nginx)" ]
 
 EXPOSE 80 443
 

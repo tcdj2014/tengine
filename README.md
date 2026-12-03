@@ -147,6 +147,8 @@ docker build -f Dockerfile.official \
 
 `base-nginx.conf` 不再覆盖 `pid`：源码编译镜像使用编译默认的 `/var/run/nginx.pid`，官方镜像使用原始默认的 `/run/tengine.pid`。
 
+官方镜像的临时目录（`/var/cache/tengine`、`/var/cache/nginx`）在构建时统一为 `nginx` 属主并预建五个 `*_temp` 子目录；启动时若以 root 运行，entrypoint 还会按配置里的 `user` 再对齐一次属主，避免官方镜像里 tengine/nginx 混用导致 `proxy_temp` 写入报 Permission denied。业务镜像若自定义 `ENTRYPOINT`，需要保证临时目录属主与 worker 用户一致。
+
 需要配置仓库 Variables / Secrets：
 
 | 名称 | 类型 | 说明 |
