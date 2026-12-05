@@ -75,7 +75,7 @@ git push origin 3.2.0                  # 触发构建
 
 产出 `tengine:3.2.0` 与 `tengine:latest`。
 
-> 3.2.0 撤回后，上游最新正式 release 回到 `3.1.0`；重新推送 `3.1.0` tag 会产出 `tengine:3.1.0` 并把 `tengine:latest` 指向它。
+> 3.2.0 已于 2026-12-05 重新发布（修复 #2140，nginx 1.31.10）；推 `3.2.0` tag 会产出 `tengine:3.2.0` 并把 `tengine:latest` 指向它。
 
 ### 发布 prerelease
 
@@ -106,8 +106,8 @@ git push -f origin 3.2.0-rc6
 
 官方已发布 `ghcr.io/alibaba/tengine:<tag>`，可基于它构建兼容版基础镜像，省去从源码编译。
 
-> **3.2.0 已撤回**：上游的 3.2.0 release 和 git tag 已删除，但官方 `3.2.0-alpine` 镜像仍在。
-> 构建时源码固定到官方镜像对应的 commit `9edf882a934db65e7e075b55aa90a0dd927764ea`（来自 GHCR provenance），`TENGINE_VERSION` 仍为 `3.2.0`，只用于镜像/配置标签。
+> **3.2.0 已重新发布**（2026-12-05，修复 #2140，nginx core 1.31.10），官方 `3.2.0-alpine` 镜像也已刷新。
+> 构建时源码固定到官方镜像对应的 commit `42db46458e57000ba51a2bb85e18b81a052cd092`（来自 GHCR provenance），`TENGINE_VERSION` 仍为 `3.2.0`，只用于镜像/配置标签。
 
 - 推 tag：tag 名与官方镜像 tag 一致，如 `3.2.0-alpine`；源码 workflow 会跳过带 `-alpine` 的 tag
 - 手动触发：Actions → **Tengine (official base)** → Run workflow，输入官方镜像 tag（默认 `3.2.0-alpine`，仅支持 `-alpine` 变体）

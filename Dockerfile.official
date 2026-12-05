@@ -9,7 +9,7 @@
 #   TENGINE_IMAGE       官方镜像（含 tag），默认 ghcr.io/alibaba/tengine:3.2.0-alpine
 #   TENGINE_VERSION     镜像/版本标签，默认 3.2.0
 #   TENGINE_SOURCE_SHA  用 commit SHA 编译动态模块；为空时按版本 tag 下载
-#                       3.2.0 上游 tag 已撤回，默认固定到官方镜像对应的 commit
+#                       3.2.0 重新发布后默认固定到官方镜像对应的 commit
 
 ARG TENGINE_IMAGE=ghcr.io/alibaba/tengine:3.2.0-alpine
 ARG TENGINE_VERSION=3.2.0
@@ -46,8 +46,8 @@ RUN set -eux; \
     if [ -n "$TENGINE_SOURCE_SHA" ]; then \
         src_url="https://codeload.github.com/alibaba/tengine/tar.gz/${TENGINE_SOURCE_SHA}"; \
     elif [ "$TENGINE_VERSION" = "3.2.0" ]; then \
-        # 3.2.0 tag 已被上游撤回；此 SHA 来自官方 3.2.0-alpine 镜像的 provenance
-        src_url="https://codeload.github.com/alibaba/tengine/tar.gz/9edf882a934db65e7e075b55aa90a0dd927764ea"; \
+        # 此 SHA 是重新发布的 3.2.0，来自官方 3.2.0-alpine 镜像的 provenance
+        src_url="https://codeload.github.com/alibaba/tengine/tar.gz/42db46458e57000ba51a2bb85e18b81a052cd092"; \
     else \
         src_url="https://codeload.github.com/alibaba/tengine/tar.gz/refs/tags/${TENGINE_VERSION}"; \
     fi; \

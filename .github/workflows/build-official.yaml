@@ -51,10 +51,10 @@ jobs:
 
                     # 3.2.0-alpine / 3.2.0-alpine3.24 -> 3.2.0
                     version="${tag%%-*}"
-                    # 3.2.0 上游 tag 已撤回；固定到官方镜像对应的 commit
+                    # 3.2.0 重新发布；固定到官方镜像对应的 commit
                     source_sha=""
                     case "$version" in
-                        3.2.0) source_sha="9edf882a934db65e7e075b55aa90a0dd927764ea" ;;
+                        3.2.0) source_sha="42db46458e57000ba51a2bb85e18b81a052cd092" ;;
                     esac
                     echo "IMAGE_TAG=$tag" >> "$GITHUB_ENV"
                     echo "TENGINE_VERSION=$version" >> "$GITHUB_ENV"
